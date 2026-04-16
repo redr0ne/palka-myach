@@ -1,0 +1,1337 @@
+<template>
+  <div class="page">
+
+    <stack id="board" class="game-board">
+
+      <!-- LAYER 1: CROWN INTERCEPTOR -->
+      <scroll id="crown-catcher" class="crown-catcher" scroll-y="true" 
+              onscroll="handleCrownScroll">
+        <div class="scroll-content"></div>
+      </scroll>
+
+      <!-- ============================================================
+           LAYER 2: GAME ENGINE
+           All game objects are children of .game-layer so that the
+           screen-shake offset (shakeX / shakeY) moves them together
+           as a single unit without affecting the UI overlay.
+           ============================================================ -->
+      <div class="game-layer" style="left: {{shakeX}}px; top: {{shakeY}}px;">
+
+        <!-- 1. Bricks -->
+        <div for="brick in bricks" tid="id" show="{{brick.active}}" class="brick"
+             style="left: {{brick.rx}}px; top: {{brick.ry}}px;
+                    width: {{brick.width}}px; height: {{brick.height}}px;
+                    background-color: {{brick.renderColor}};
+                    border-width: {{brick.borderWidth}};
+                    border-color: {{brick.borderColor}};">
+          <!-- Cross-explosive bricks show a "+" label as a visual hint -->
+          <text if="{{brick.type === 'explosive_cross'}}" class="brick-icon">+</text>
+        </div>
+
+        <!-- 2. Teleports and Black Holes -->
+        <div for="tp in teleports" tid="id" show="{{tp.active}}" class="teleport"
+             style="left: {{tp.x - tp.radius}}px; top: {{tp.y - tp.radius}}px;
+                    width: {{tp.radius * 2}}px; height: {{tp.radius * 2}}px;
+                    background-color: {{tp.renderColor}};"></div>
+
+        <div for="bh in blackHoles" tid="id" show="{{bh.active}}" class="black-hole"
+             style="left: {{bh.x - bh.radius}}px; top: {{bh.y - bh.radius}}px;
+                    width: {{bh.radius * 2}}px; height: {{bh.radius * 2}}px;">
+          <text class="bh-icon">⊙</text>
+        </div>
+
+        <!-- 3. Falling power-up drops -->
+        <div for="drop in powerDrops" tid="id" show="{{drop.active}}" class="power-drop"
+             style="left: {{drop.rx}}px; top: {{drop.ry}}px;
+                    width: {{powerupSize}}px; height: {{powerupSize}}px;
+                    background-color: {{drop.color}};">
+          <image src="{{drop.icon}}"
+                 style="width: {{powerupSize - 6}}px; height: {{powerupSize - 6}}px; object-fit: contain;">
+          </image>
+        </div>
+
+        <!-- 4. Paddles (top mirror + bottom player) -->
+        <div class="paddle"
+             style="left: {{paddleX}}px; top: {{paddleMarginTop}}px;
+                    width: {{paddleWidth}}px; height: {{paddleHeight}}px;
+                    background-color: {{paddleColor}};
+                    border-width: {{paddleBorderWidth}};
+                    border-color: {{paddleBorderColor}};"></div>
+
+        <div class="paddle"
+             style="left: {{paddleX}}px;
+                    top: {{gameHeight - paddleMarginBottom - paddleHeight}}px;
+                    width: {{paddleWidth}}px; height: {{paddleHeight}}px;
+                    background-color: {{paddleColor}};
+                    border-width: {{paddleBorderWidth}};
+                    border-color: {{paddleBorderColor}};"></div>
+
+        <!-- 5. Balls -->
+        <div for="ball in balls" tid="id" show="{{ball.active}}" class="ball"
+             style="left: {{ball.rx}}px; top: {{ball.ry}}px;
+                    width: {{ball.size * 2}}px; height: {{ball.size * 2}}px;
+                    border-radius: {{ball.size}}px;
+                    background-color: {{ball.color}};"></div>
+
+        <!-- 6. Shield bar (shown below the bottom paddle while shieldHp > 0) -->
+        <div show="{{shieldHp > 0}}" class="shield-bar"
+             style="top: {{gameHeight - paddleMarginBottom + 5}}px; width: 480px;"></div>
+
+      </div>
+
+       <!-- LAYER 3: TOUCH INTERCEPTOR -->
+      <div class="touch-layer"
+           show="{{uiState === 'playing'}}"
+           ontouchstart="handleTouchStart" 
+           ontouchmove="handleTouchMove" 
+           ontouchend="handleTouchEnd">
+      </div>
+
+      <!-- ============================================================
+           LAYER 4: UI OVERLAY
+           Shown when the game is not actively running (ready / paused /
+           game-over / level-clear).  Sits on top of the game layer.
+           ============================================================ -->
+      <div class="overlay" show="{{uiState !== 'playing'}}">
+        <text class="overlay-title">{{overlayMessage}}</text>
+        <input type="button" class="btn"           value="{{btnStartText}}" onclick="startGame" />
+        <input type="button" class="btn btn-secondary" value="{{btnMenuText}}"  onclick="goHome"    />
+      </div>
+
+    </stack>
+  </div>
+</template>
+
+<style>
+  .page       { width: 100%; height: 100%; background-color: #0a0a1a; }
+  .game-board { width: 100%; height: 100%; }
+
+  /* game-layer position is driven inline by shakeX/shakeY */
+  .game-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+
+  .brick      { position: absolute; border-radius: 4px; justify-content: center; align-items: center; }
+  .brick-icon { color: #ffffff; font-size: 20px; font-weight: bold; }
+
+  .teleport   { position: absolute; border-radius: 100px; }
+  .black-hole { position: absolute; border-radius: 100px; background-color: #ffffff;
+                justify-content: center; align-items: center; }
+  .bh-icon    { font-size: 24px; color: #000000; font-weight: bold; }
+
+  .paddle     { position: absolute; border-radius: 8px; }
+  .ball       { position: absolute; }
+
+  .power-drop { position: absolute; border-radius: 12px; justify-content: center; align-items: center; }
+
+  .shield-bar { position: absolute; height: 6px; border-radius: 3px; background-color: #00bfc9; }
+
+  .overlay       { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+                   flex-direction: column; justify-content: center; align-items: center;
+                   background-color: rgba(10, 10, 26, 0.85); }
+  .overlay-title { font-size: 40px; color: #ffffff; margin-bottom: 40px; font-weight: bold; }
+  .btn           { width: 240px; height: 60px; background-color: #09ba07; color: #ffffff;
+                   border-radius: 30px; font-size: 28px; margin-bottom: 20px; }
+  .btn-secondary { background-color: #555555; }
+  .crown-catcher {
+  width: 100%;
+  height: 100%;
+  /* Убираем фон, чтобы видеть игру под ним */
+  background-color: transparent; 
+}
+.scroll-content {
+  width: 100%;
+  height: 10000px; /* Очень большое значение для бесконечного скролла */
+}
+.touch-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background-color: transparent;
+}
+</style>
+
+<script>
+  /**
+   * @file  GamePage.ux
+   * @brief Main game screen for an Arkanoid-style breakout game.
+   *
+   * Built with VelaJS (Xiaomi Vela OS quick-app framework).
+   * All game logic lives in this single component:
+   *   - Level generation  → LevelGen.js
+   *   - Ball / brick physics → Physics.js
+   *   - Haptic feedback   → Haptics.js
+   *   - Shared constants  → Constants.js
+   */
+
+  import router    from '@system.router';
+  import device    from '@system.device';
+  import app       from '@system.app';
+  import brightness from '@system.brightness';
+
+  import LevelGen      from '../../js/LevelGen.js';
+  import PhysicsEngine from '../../js/Physics.js';
+  import Haptics       from '../../js/Haptics.js';
+  import {
+    FPS, TICK_RATE,
+    PADDLE, BALL,
+    TIMERS, COLORS, POWERUPS, POWERUP_SIZE
+  } from '../../js/Constants.js';
+
+  export default {
+
+    // ─── Component config props (set by parent / router) ────────────────────
+    protected: {
+      /** 'true' | 'false' string – enables haptic feedback */
+      configVibration: 'true',
+      /** 'true' | 'false' string – halves tick-rate and skips one render step */
+      configEcoMode: 'false'
+    },
+
+    // ─── Reactive state ──────────────────────────────────────────────────────
+    private: {
+      // -- UI machine state: 'ready' | 'playing' | 'paused' | 'gameover' | 'levelclear'
+      uiState: 'ready',
+      overlayMessage: '',
+      btnStartText: '',
+      btnMenuText: '',
+
+      // -- Board dimensions (resolved at runtime via getBoundingClientRect)
+      gameWidth:  480,
+      gameHeight: 480,
+
+      // -- Paddle geometry and appearance
+      paddleMarginTop:    30,
+      paddleMarginBottom: 30,
+      paddleHeight:       PADDLE.HEIGHT,
+      paddleX:            0,
+      paddleWidth:        PADDLE.WIDTH_NORMAL,
+      paddleColor:        COLORS.PADDLE,
+      paddleBorderWidth:  '0px',
+      paddleBorderColor:  'rgba(255,255,255,0.5)',
+
+      // -- Power-up drop icon size (scaled per screen shape)
+      powerupSize: POWERUP_SIZE,
+
+      // -- Game object arrays (pre-allocated pools where possible)
+      bricks:     [],
+      teleports:  [],
+      blackHoles: [],
+      powerDrops: [],
+      balls:      [],
+
+      // -- Active effect state
+      shieldHp:      0,
+      stickyActive:  false,
+      armorAllActive: false,
+
+      // -- Screen-shake offset applied to .game-layer
+      shakeX: 0,
+      shakeY: 0,
+
+      lastScrollY: 5000,   // Текущая виртуальная позиция коронки
+      crownSensitivity: 0.8, // Чувствительность коронки
+      ignoreNextScroll: false,   // Защита от срыва при центрировании
+      touchActive: false
+    },
+
+    // =========================================================================
+    // Lifecycle
+    // =========================================================================
+
+    onInit() {
+      this.ecoMode = (this.configEcoMode === 'true');
+      Haptics.setEnabled(this.configVibration === 'true');
+
+      // Localised overlay strings
+      this.overlayMessage = this.$t('game.state_ready');
+      this.btnStartText   = this.$t('game.btn_start');
+      this.btnMenuText    = this.$t('game.btn_menu');
+
+      // Non-reactive internals (no data-binding needed)
+      this.gameTimer       = null;
+      this.levelGen        = null;
+      this.physics         = null;
+      this.screenShape     = 'circle';   // updated via device.getInfo()
+      this.baseSpeedY      = 8;          // recalculated after board measure
+      this.maxSpeedY       = 14;
+      this.basePaddleWidth = 100;
+
+      /** All timed modifier values.
+       *  Numeric values count down in ms each tick (via updateModifiers).
+       *  Boolean values are toggled immediately (mirror_input is now also
+       *  a countdown – see Bug #2 fix). */
+      this.activeModifiers = {
+        fireball:     0,
+        chaos:        0,
+        armor_all:    0,
+        mirror_input: 0,   // FIX #2: ms remaining (was boolean + setTimeout)
+        sticky:       0
+      };
+
+      // Touch tracking
+      this.touchActive   = false;
+      this.lastTapTime   = 0;
+      this.targetPaddleX = 0;
+      this.lastTouchX    = 0;   // reference point for delta-based paddle control
+      this.isBoardMeasured = false;
+
+      // Shake state
+      this.shakeTimer = null;
+
+      // Pre-allocate power-drop pool (avoids GC churn during gameplay)
+      this.powerDrops = [];
+      for (let i = 0; i < 5; i++) {
+        this.powerDrops.push({
+          x: 0, y: 0, rx: 0, ry: 0,
+          dy: 3,
+          active: false,
+          type: '', icon: '', color: ''
+        });
+      }
+
+      // Pre-allocate ball pool
+      this.balls = [];
+      for (let i = 0; i < 5; i++) {
+        this.balls.push({
+          id: 'ball_' + i,
+          x: 0, y: 0, rx: 0, ry: 0,
+          dx: 0, dy: 0, speed: 0,
+          size:  BALL.RADIUS_NORMAL,
+          color: COLORS.BALL_NORMAL,
+          active: false,
+          isFireball: false,
+          stuckTo: null   // 'top' | 'bottom' | null
+        });
+      }
+
+      device.getInfo({
+        success: (ret) => { this.screenShape = ret.screenShape || 'circle'; }
+      });
+    },
+
+    onReady() {
+      this.measureBoardAndInit();
+      this.resetCrownPosition();
+    },
+
+    onShow() {
+      if (!this.isBoardMeasured) this.measureBoardAndInit();
+      this.setKeepScreenOn(true);
+    },
+
+    onHide() {
+      this.pauseGame();
+      this.setKeepScreenOn(false);
+    },
+
+    onDestroy() {
+      this.stopLoop();
+      if (this.shakeTimer) clearTimeout(this.shakeTimer);
+      this.setKeepScreenOn(false);
+
+      // Полная зачистка памяти
+      this.bricks = null;
+      this.balls = null;
+      this.teleports = null;
+      this.powerDrops = null;
+      this.physics = null;
+      this.levelGen = null;
+
+      if (typeof global.runGC === 'function') {
+        global.runGC();
+      }
+    },
+
+    // =========================================================================
+    // Screen / brightness helpers
+    // =========================================================================
+
+    /**
+     * Keeps the display on during gameplay.
+     * Wrapped in try/catch because the brightness API may be absent in the
+     * desktop emulator.
+     */
+    setKeepScreenOn(state) {
+      try {
+        if (app.canIUse && app.canIUse('@system.brightness.setKeepScreenOn')) {
+          brightness.setKeepScreenOn({ keepScreenOn: state });
+        } else if (brightness && typeof brightness.setKeepScreenOn === 'function') {
+          brightness.setKeepScreenOn({ keepScreenOn: state });
+        }
+      } catch (e) {
+        console.log('[GamePage] brightness API not supported on this emulator');
+      }
+    },
+
+    // =========================================================================
+    // Initialisation
+    // =========================================================================
+
+    /** Query the actual board size from the DOM, then initialise the level. */
+    measureBoardAndInit() {
+      if (this.isBoardMeasured) return;
+      this.$element('board').getBoundingClientRect({
+        success: (rect) => {
+          if (rect && rect.width > 0 && rect.height > 0) {
+            this.gameWidth  = rect.width;
+            this.gameHeight = rect.height;
+          }
+          this.applyScreenMetricsAndInit();
+        },
+        fail: () => {
+          // Fall back to the default 480×480 dimensions
+          this.applyScreenMetricsAndInit();
+        }
+      });
+    },
+
+    /**
+     * Adapt layout constants to the physical screen shape, then generate the
+     * first level.
+     *
+     * Supported shapes:
+     *  - 'circle'       – round watch face (e.g. Mi Watch)
+     *  - 'pill-shaped'  – capsule screen (e.g. Smart Band 9 / 9 Pro)
+     *  - other          – rectangular / square (generic Vela device)
+     */
+    applyScreenMetricsAndInit() {
+      if (this.screenShape === 'pill-shaped') {
+        // Capsule screens are narrow – halve all UI dimensions
+        this.paddleMarginBottom = Math.floor(this.gameHeight * 0.08);
+        this.paddleMarginTop    = Math.floor(this.gameHeight * 0.08);
+        this.basePaddleWidth    = Math.floor(PADDLE.WIDTH_NORMAL / 2);
+        this.powerupSize        = Math.floor(POWERUP_SIZE / 2);
+      } else if (this.screenShape === 'circle') {
+        this.paddleMarginBottom = Math.floor(this.gameHeight * 0.15);
+        this.paddleMarginTop    = Math.floor(this.gameHeight * 0.06);
+        this.basePaddleWidth    = 60;
+        this.powerupSize        = POWERUP_SIZE;
+      } else {
+        // Rectangular / square screen
+        this.paddleMarginBottom = Math.floor(this.gameHeight * 0.06);
+        this.paddleMarginTop    = Math.floor(this.gameHeight * 0.06);
+        this.basePaddleWidth    = PADDLE.WIDTH_NORMAL;
+        this.powerupSize        = POWERUP_SIZE;
+      }
+
+      // Scale ball speed to screen height so the game feels the same on all
+      // supported form factors
+      this.baseSpeedY = Math.floor(this.gameHeight * 0.015);
+      this.maxSpeedY  = Math.floor(this.baseSpeedY * 1.75);
+
+      this.updatePaddleStyles();
+      this.initLevel();
+      this.isBoardMeasured = true;
+    },
+
+    /** Intercept the back button while playing so a swipe doesn't exit. */
+    onBackPress() {
+      if (this.uiState === 'playing') return true;
+    },
+
+    /** Stop the game loop and show the pause overlay. */
+    pauseGame() {
+      if (this.uiState === 'playing') {
+        this.stopLoop();
+        this.uiState        = 'ready';
+        this.overlayMessage = this.$t('game.state_paused');
+        this.btnStartText   = this.$t('game.btn_start');
+      }
+    },
+
+    /**
+     * Build a fresh level: generate bricks / teleports / black-holes, then
+     * reset the paddle, balls and all active modifiers.
+     */
+    initLevel() {
+      const randomDifficulty = Math.floor(Math.random() * 10) + 1;
+      this.levelGen = new LevelGen(
+        this.gameWidth, this.gameHeight, this.screenShape, randomDifficulty, this.ecoMode
+      );
+      this.physics = new PhysicsEngine(
+        this.gameWidth, this.gameHeight, this.screenShape
+      );
+
+      const levelData  = this.levelGen.generate();
+      const brickSpeed = Math.max(2, Math.floor(this.gameWidth * 0.005));
+
+      // Augment raw brick data with render helpers
+      this.bricks = levelData.bricks.map(b => {
+        b.rx = b.x;
+        b.ry = b.y;
+        if (b.modifier === 'moving') {
+          b.dx = (Math.random() > 0.5 ? 1 : -1) * brickSpeed;
+        }
+        b.renderColor  = b.color;
+        // Ghost (dotted) bricks get a dashed white border as a visual hint
+        b.borderWidth  = b.modifier === 'dotted' ? '3px'         : '0px';
+        b.borderColor  = b.modifier === 'dotted' ? '#FFFFFF'     : 'transparent';
+        return b;
+      });
+
+      this.teleports = levelData.teleports.map(t => {
+        t.cooldown    = 0;
+        t.renderColor = COLORS.TELEPORT_ACTIVE;
+        return t;
+      });
+
+      this.blackHoles = levelData.blackHoles;
+
+      this.resetPaddle();
+      this.resetBalls();
+      this.resetModifiers();
+
+      this.shieldHp = 0;
+      this.shakeX   = 0;
+      this.shakeY   = 0;
+    },
+
+    // =========================================================================
+    // Paddle helpers
+    // =========================================================================
+
+    /** Reflect the current modifier state in the paddle border styling. */
+    updatePaddleStyles() {
+      if (this.stickyActive) {
+        this.paddleBorderWidth = '3px';
+        this.paddleBorderColor = '#4CAF50';
+      } else {
+        this.paddleBorderWidth = '1px';
+        this.paddleBorderColor = 'rgba(255,255,255,0.5)';
+      }
+    },
+
+    /** Centre the paddle and restore its base width. */
+    resetPaddle() {
+      this.paddleWidth   = this.basePaddleWidth;
+      this.targetPaddleX = (this.gameWidth - this.paddleWidth) / 2;
+      this.paddleX       = this.targetPaddleX;
+    },
+
+    // =========================================================================
+    // Ball helpers
+    // =========================================================================
+
+    /** Deactivate all balls in the pool, then launch one fresh ball. */
+    resetBalls() {
+      this.balls.forEach(b => { b.active = false; b.stuckTo = null; });
+
+      const ball       = this.balls[0];
+      ball.active      = true;
+      ball.size        = BALL.RADIUS_NORMAL;
+      ball.color       = COLORS.BALL_NORMAL;
+      ball.isFireball  = false;
+      ball.x           = this.gameWidth / 2 - ball.size;
+      ball.y           = this.gameHeight - this.paddleMarginBottom
+                         - this.paddleHeight - (ball.size * 2) - 2;
+      ball.rx          = Math.round(ball.x);
+      ball.ry          = Math.round(ball.y);
+      ball.dx          = -4;
+      ball.dy          = -this.baseSpeedY;
+      ball.speed       = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+    },
+
+    // =========================================================================
+    // Modifier helpers
+    // =========================================================================
+
+    /** Clear all timed power-up effects and restore visual defaults. */
+    resetModifiers() {
+      this.activeModifiers = {
+        fireball:     0,
+        chaos:        0,
+        armor_all:    0,
+        mirror_input: 0,
+        sticky:       0
+      };
+      this.stickyActive   = false;
+      this.armorAllActive = false;
+      this.updatePaddleStyles();
+      this.powerDrops.forEach(p => { p.active = false; });
+    },
+
+    // =========================================================================
+    // Game flow
+    // =========================================================================
+
+    /** Start (or resume) the game loop. */
+    startGame() {
+      // Re-generate the level when coming from a terminal state
+      if (
+        this.uiState === 'gameover'  ||
+        this.uiState === 'levelclear' ||
+        this.bricks.length === 0
+      ) {
+        this.initLevel();
+      }
+
+      this.uiState = 'playing';
+      this.stopLoop();
+
+      // Гарантируем, что коронка привязана к нашему скроллу
+      if (this.$element('crown-catcher')) {
+        this.$element('crown-catcher').focus();
+      }
+
+
+      // In eco-mode we double the interval and simulate 2 physics steps per
+      // tick to keep game speed consistent while halving rendering frequency
+      const interval = this.ecoMode ? TICK_RATE * 2 : TICK_RATE;
+      this.gameTimer = setInterval(this.gameLoop.bind(this), interval);
+    },
+
+    stopLoop() {
+      if (this.gameTimer) {
+        clearInterval(this.gameTimer);
+        this.gameTimer = null;
+      }
+    },
+
+    goHome() {
+      this.stopLoop();
+      router.back();
+    },
+
+    // =========================================================================
+    // Touch input
+    // =========================================================================
+
+    handleTouchStart(e) {
+      // Блокируем всплытие к системному обработчику жестов "назад"
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.preventDefault) e.preventDefault();
+
+      this.touchActive = true;
+
+      // Double-tap to pause
+      const now = Date.now();
+      if (now - this.lastTapTime < 300) this.pauseGame();
+      this.lastTapTime = now;
+
+      // Store the initial contact X so the first move delta is always 0
+      if (e.touches && e.touches.length > 0) {
+        this.lastTouchX = e.touches[0].offsetX;
+      }
+    },
+
+    handleTouchEnd() {
+      this.touchActive = false;
+
+      // Release any sticky balls – they launch straight up / down
+      this.balls.forEach(b => {
+        if (b.stuckTo) {
+          b.dy     = b.stuckTo === 'top' ? this.baseSpeedY : -this.baseSpeedY;
+          b.dx     = 0;
+          b.speed  = Math.abs(b.dy);
+          b.stuckTo = null;
+        }
+      });
+    },
+
+    /**
+     * Translate finger movement into paddle displacement.
+     * Uses a delta (relative) approach so the paddle doesn't jump to the
+     * finger's absolute X position, which feels wrong on small screens.
+     */
+    handleTouchMove(e) {
+      if (this.uiState !== 'playing') return;
+      if (!e.touches || e.touches.length === 0) return;
+
+      const currentX = e.touches[0].offsetX;
+      let   deltaX   = currentX - this.lastTouchX;
+
+      // FIX #2 (indirect benefit): mirror_input now uses the countdown
+      // system, so this check is always consistent with the tick state
+      if (this.activeModifiers.mirror_input > 0) deltaX = -deltaX;
+
+      this.targetPaddleX = Math.max(
+        0,
+        Math.min(this.targetPaddleX + deltaX, this.gameWidth - this.paddleWidth)
+      );
+      this.targetPaddleX = Math.round(this.targetPaddleX);
+
+      this.lastTouchX = currentX;
+    },
+
+    // Метод для центрирования скролла (чтобы коронку можно было крутить бесконечно)
+    resetCrownPosition() {
+      this.ignoreNextScroll = true; // Блокируем обработку следующего системного эвента
+      this.lastScrollY = 5000;
+      
+      if (this.$element('crown-catcher')) {
+        this.$element('crown-catcher').scrollTo({
+          top: 5000,
+          left: 0,
+          behavior: 'instant' 
+        });
+      }
+
+      // Снимаем блокировку через 50мс (когда асинхронный scrollTo точно завершится)
+      setTimeout(() => {
+        this.ignoreNextScroll = false;
+      }, 50);
+    },
+
+  // Обработчик события коронки
+  handleCrownScroll(e) {
+    if (this.uiState !== 'playing') return;
+
+    const currentY = e.scrollY;
+    let deltaY = currentY - this.lastScrollY;
+    this.lastScrollY = currentY;
+
+    if (this.ignoreNextScroll || Math.abs(deltaY) > 1000) return;
+
+    // Если игрок водит пальцем - игнорируем системный скролл
+    if (this.touchActive) return;
+
+    if (this.activeModifiers && this.activeModifiers.mirror_input) {
+      deltaY = -deltaY;
+    }
+
+    this.targetPaddleX += (deltaY * this.crownSensitivity);
+
+    if (this.targetPaddleX < 0) {
+      this.targetPaddleX = 0;
+    } else if (this.targetPaddleX > this.gameWidth - this.paddleWidth) {
+      this.targetPaddleX = this.gameWidth - this.paddleWidth;
+    }
+
+    this.targetPaddleX = Math.round(this.targetPaddleX);
+
+    if (currentY < 1000 || currentY > 9000) {
+      this.resetCrownPosition();
+    }
+  },
+
+    // =========================================================================
+    // Per-tick brick movement
+    // =========================================================================
+
+    /** Slide 'moving' bricks horizontally and bounce them off the walls. */
+    moveBricks() {
+      const leftBound  = this.screenShape === 'circle'
+        ? this.gameWidth * 0.15
+        : 10;
+      const rightBound = this.screenShape === 'circle'
+        ? this.gameWidth * 0.85
+        : this.gameWidth - 10;
+
+      for (let i = 0; i < this.bricks.length; i++) {
+        const b = this.bricks[i];
+        if (!b.active || b.modifier !== 'moving' || !b.dx) continue;
+
+        b.x += b.dx;
+        if (b.x <= leftBound) {
+          b.x  = leftBound;
+          b.dx = -b.dx;
+        } else if (b.x + b.width >= rightBound) {
+          b.x  = rightBound - b.width;
+          b.dx = -b.dx;
+        }
+        b.rx = Math.round(b.x);
+      }
+    },
+
+    // =========================================================================
+    // Screen shake  (FIX #7)
+    // =========================================================================
+
+    /**
+     * Displace the entire game layer by a random offset for a brief duration,
+     * then snap back to origin.
+     *
+     * FIX #7: In eco-mode the tick rate is doubled, so we scale the shake
+     * duration by the same factor.  Without this the shake would feel
+     * disproportionately long because fewer frames are rendered per real-time
+     * millisecond.
+     *
+     * @param {number} intensity - Maximum pixel offset (default 6)
+     * @param {number} duration  - Base duration in ms at normal tick rate
+     */
+    triggerScreenShake(intensity = 6, duration = 150) {
+      if (this.shakeTimer) clearTimeout(this.shakeTimer);
+
+      this.shakeX = (Math.random() > 0.5 ? 1 : -1) * intensity;
+      this.shakeY = (Math.random() > 0.5 ? 1 : -1) * intensity;
+
+      // Scale duration to match the effective render frequency
+      const scaledDuration = this.ecoMode ? duration * 2 : duration;
+
+      this.shakeTimer = setTimeout(() => {
+        this.shakeX     = 0;
+        this.shakeY     = 0;
+        this.shakeTimer = null;
+      }, scaledDuration);
+    },
+
+    // =========================================================================
+    // Main game loop
+    // =========================================================================
+
+    /**
+     * Called every TICK_RATE ms (or TICK_RATE*2 in eco-mode).
+     *
+     * In eco-mode we run 2 physics steps per call so the simulation advances
+     * at the same rate regardless of tick interval, but we only modify
+     * one-shot effects (haptics, shield damage, etc.) on the last step to
+     * avoid double-triggering.
+     */
+    gameLoop() {
+      const steps = this.ecoMode ? 2 : 1;
+
+      for (let step = 0; step < steps; step++) {
+
+        // --- Per-tick updates -------------------------------------------------
+        this.updateModifiers();
+        this.movePowerDrops();
+        this.moveBricks();
+
+        // Snap paddle to the target position set by touch input
+        const deltaX = this.targetPaddleX - this.paddleX;
+        this.paddleX = this.targetPaddleX;
+
+        // Move sticky balls with the paddle
+        this.balls.forEach(b => {
+          if (b.stuckTo) {
+            b.x  += deltaX;
+            b.rx  = Math.round(b.x);
+          }
+        });
+
+        // --- Count live objects -----------------------------------------------
+        let activeBallsCount  = 0;
+        let activeBricksCount = 0;
+
+        // Cache paddle rects for the physics engine
+        const paddles = {
+          top: {
+            x: this.paddleX,
+            y: this.paddleMarginTop,
+            w: this.paddleWidth,
+            h: this.paddleHeight
+          },
+          bottom: {
+            x: this.paddleX,
+            y: this.gameHeight - this.paddleMarginBottom - this.paddleHeight,
+            w: this.paddleWidth,
+            h: this.paddleHeight
+          }
+        };
+
+        const specials = {
+          teleports:        this.teleports,
+          blackHoles:       this.blackHoles,
+          teleportsActive:  this.teleports.length > 0 && this.teleports[0].cooldown <= 0
+        };
+
+        for (let i = 0; i < this.bricks.length; i++) {
+          if (this.bricks[i].active && this.bricks[i].type !== 'unbreakable') {
+            activeBricksCount++;
+          }
+        }
+
+        // --- Ball update loop -------------------------------------------------
+        for (let i = 0; i < this.balls.length; i++) {
+          const ball = this.balls[i];
+
+          if (!ball.active) continue;
+
+          activeBallsCount++;
+
+          // Sticky balls wait for touchEnd – physics skipped but counted above
+          if (ball.stuckTo) continue;
+
+          // Clamp horizontal speed to prevent tunnelling through thin bricks
+          if (ball.dx >  BALL.MAX_SPEED_X) ball.dx =  BALL.MAX_SPEED_X;
+          if (ball.dx < -BALL.MAX_SPEED_X) ball.dx = -BALL.MAX_SPEED_X;
+
+          // Snapshot velocity for bounce-detection after physics
+          const oldDx = ball.dx;
+          const oldDy = ball.dy;
+
+          // Run physics (mutates ball.x/y/dx/dy and returns collision info)
+          const result = this.physics.updateBall(ball, paddles, this.bricks, specials);
+
+          // Re-normalise speed: physics may introduce floating-point drift
+          const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+          if (currentSpeed > 0 && Math.abs(currentSpeed - ball.speed) > 0.01) {
+            const k  = ball.speed / currentSpeed;
+            ball.dx *= k;
+            ball.dy *= k;
+          }
+
+          // Hard-cap vertical speed
+          if (ball.dy >  this.maxSpeedY) { ball.dy =  this.maxSpeedY; ball.speed = Math.abs(ball.dy); }
+          if (ball.dy < -this.maxSpeedY) { ball.dy = -this.maxSpeedY; ball.speed = Math.abs(ball.dy); }
+
+          // Determine whether a bounce occurred this step
+          const bounced = (oldDx !== ball.dx || oldDy !== ball.dy);
+
+          // --- Chaos modifier: randomise the reflection angle ----------------
+          if (this.activeModifiers.chaos > 0 && bounced) {
+            const angle = Math.atan2(ball.dy, ball.dx) + (Math.random() - 0.5) * (Math.PI / 2);
+            ball.dx = Math.cos(angle) * ball.speed;
+            ball.dy = Math.sin(angle) * ball.speed;
+
+            // Guard against near-horizontal infinite loops
+            if (Math.abs(ball.dy) < this.baseSpeedY * 0.4) {
+              ball.dy  = ball.dy > 0 ? this.baseSpeedY * 0.4 : -this.baseSpeedY * 0.4;
+              const mag = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+              ball.dx  = (ball.dx / mag) * ball.speed;
+              ball.dy  = (ball.dy / mag) * ball.speed;
+            }
+          }
+
+          // --- Out-of-bounds handling ----------------------------------------
+          if (result.isOutOfBounds) {
+            if (result.outOfBoundsSide === 'bottom' && this.shieldHp > 0) {
+              // Shield absorbs the hit – reflect the ball upward
+              ball.dy = -Math.abs(ball.dy);
+              ball.y  = this.gameHeight - this.paddleMarginBottom - this.paddleHeight - (ball.size * 2) - 5;
+
+              this.shieldHp--;
+
+              if (step === steps - 1) {
+                Haptics.boom();
+                this.triggerScreenShake(8, 200);
+              }
+            } else {
+              // FIX #1: Deactivate the ball and decrement the live count so
+              // that the game-over check at the end of this step is correct.
+              // Without this, in eco-mode the same ball would be processed
+              // again in step 1 while already inactive.
+              ball.active = false;
+              activeBallsCount--;
+              continue;
+            }
+          }
+
+          // --- Paddle hit -----------------------------------------------------
+          if (result.paddleHit) {
+            if (step === steps - 1) Haptics.bounce();
+            // Sticky power-up: hold the ball on the paddle while touching
+            if (this.activeModifiers.sticky > 0 && this.touchActive) {
+              ball.dy    = 0;
+              ball.dx    = 0;
+              ball.stuckTo = result.paddleHit;
+            }
+          }
+
+          // --- Brick hit ------------------------------------------------------
+          if (result.hitBrick) this.handleBrickHit(result.hitBrick, ball);
+
+          // --- Teleport -------------------------------------------------------
+          if (result.teleportTo) {
+            if (step === steps - 1) Haptics.warp();
+            ball.x = result.teleportTo.x;
+            ball.y = result.teleportTo.y;
+            // Put all teleports on cooldown so the ball isn't immediately
+            // re-teleported on the very next tick
+            this.teleports.forEach(t => {
+              t.cooldown    = TIMERS.TELEPORT_COOLDOWN;
+              t.renderColor = COLORS.TELEPORT_INACTIVE;
+            });
+          }
+
+          // --- Black hole -----------------------------------------------------
+          if (result.hitBlackHole) {
+            if (step === steps - 1) Haptics.warp();
+            // Eject the ball from the paddle's current position
+            ball.x     = this.paddleX + this.paddleWidth / 2 - ball.size;
+            ball.y     = paddles.bottom.y - ball.size * 2 - 5;
+            ball.dy    = -this.baseSpeedY;
+            ball.dx    = 0;
+            ball.speed = Math.abs(ball.dy);
+          }
+
+          // Commit rounded render positions (avoids sub-pixel jitter)
+          ball.rx = Math.round(ball.x);
+          ball.ry = Math.round(ball.y);
+        } // end ball loop
+
+        // --- Teleport cooldown tick -------------------------------------------
+        // FIX #3: This block was previously placed AFTER the win/lose break
+        // check, so it was skipped on the terminal tick.  Moving it before
+        // those checks ensures teleport colour is always restored correctly
+        // even when the game ends on the same tick a teleport is used.
+        this.teleports.forEach(t => {
+          if (t.cooldown > 0) {
+            t.cooldown -= TICK_RATE;
+            if (t.cooldown <= 0) {
+              t.renderColor = COLORS.TELEPORT_ACTIVE;
+            }
+          }
+        });
+
+        // --- Terminal state checks --------------------------------------------
+        if (activeBallsCount === 0) {
+          this.stopLoop();
+          this.uiState        = 'gameover';
+          this.overlayMessage = this.$t('game.state_gameover');
+          this.btnStartText   = this.$t('game.btn_restart');
+          break;
+        }
+
+        if (activeBricksCount === 0) {
+          this.stopLoop();
+          this.uiState        = 'levelclear';
+          this.overlayMessage = this.$t('game.state_levelclear');
+          this.btnStartText   = this.$t('game.btn_start');
+          break;
+        }
+
+      } // end eco-mode step loop
+    },
+
+    // =========================================================================
+    // Brick collision handling
+    // =========================================================================
+
+    /**
+     * React to the physics engine reporting a ball–brick collision.
+     *
+     * Modifier priority (highest → lowest):
+     *   1. armor_all active + ball not fireball → bricks are indestructible
+     *   2. unbreakable brick type + ball not fireball → blocked
+     *   3. double brick + ball not fireball → downgrade to normal
+     *   4. destroy + optional chain explosion + optional power-up drop
+     *
+     * @param {object} brick - The brick object that was hit
+     * @param {object} ball  - The ball that caused the hit
+     */
+    handleBrickHit(brick, ball) {
+      // All bricks become indestructible while armor_all is active (except fireballs)
+      if (this.activeModifiers.armor_all > 0 && !ball.isFireball) {
+        Haptics.tick();
+        return;
+      }
+
+      // Unbreakable bricks can only be destroyed by fireballs
+      if (brick.type === 'unbreakable' && !ball.isFireball) {
+        Haptics.tick();
+        return;
+      }
+
+      // Double-HP bricks lose one HP on the first non-fireball hit
+      if (brick.type === 'double' && !ball.isFireball) {
+        Haptics.tick();
+        brick.type        = 'normal';
+        brick.color       = COLORS.BRICK_NORMAL;
+        brick.renderColor = brick.color;
+        return;
+      }
+
+      // Destroy the brick
+      brick.active = false;
+
+      if (brick.type === 'explosive' || brick.type === 'explosive_cross') {
+        Haptics.boom();
+        this.triggerScreenShake(4, 150);
+        this.triggerExplosion(brick);
+      } else {
+        Haptics.tick();
+      }
+
+      // Spawn a power-up drop if this brick had a hidden bonus
+      if (brick.hiddenBonus) {
+        this.spawnPowerDrop(
+          brick.x + brick.width  / 2,
+          brick.y + brick.height,
+          brick.hiddenBonus
+        );
+      }
+    },
+
+    /**
+     * Destroy all bricks within the blast radius of an explosive brick.
+     *
+     * - 'explosive'       → ellipse area around the centre
+     * - 'explosive_cross' → entire row and column of the destroyed brick
+     *
+     * Chain explosions are handled iteratively via a queue (no recursion)
+     * to avoid stack overflows when many explosive bricks are adjacent.
+     *
+     * @param {object} startBrick - The first explosive brick that detonated
+     */
+    triggerExplosion(startBrick) {
+      const queue = [startBrick];
+
+      while (queue.length > 0) {
+        const center = queue.shift();
+        const cx1    = center.x + center.width  / 2;
+        const cy1    = center.y + center.height / 2;
+        const radiusX = center.width  * 1.5;
+        const radiusY = center.height * 1.5;
+
+        for (let i = 0; i < this.bricks.length; i++) {
+          const b = this.bricks[i];
+          if (!b.active || b.type === 'unbreakable') continue;
+
+          const cx2 = b.x + b.width  / 2;
+          const cy2 = b.y + b.height / 2;
+          let isHit = false;
+
+          if (center.type === 'explosive_cross') {
+            // Cross blast: same column OR same row as the destroyed brick
+            const sameCol = Math.abs(cx1 - cx2) < center.width  * 0.5;
+            const sameRow = Math.abs(cy1 - cy2) < center.height * 0.5;
+            isHit = sameCol || sameRow;
+          } else {
+            // Radial blast: ellipse centred on the destroyed brick
+            isHit = Math.abs(cx1 - cx2) <= radiusX &&
+                    Math.abs(cy1 - cy2) <= radiusY;
+          }
+
+          if (isHit) {
+            b.active = false;
+            if (b.hiddenBonus) {
+              this.spawnPowerDrop(b.x + b.width / 2, b.y + b.height, b.hiddenBonus);
+            }
+            // Chain reaction: queue neighbouring explosives for processing
+            if (b.type === 'explosive' || b.type === 'explosive_cross') {
+              setTimeout(() => { Haptics.boom(); this.triggerScreenShake(4, 150); }, 50);
+              queue.push(b);
+            }
+          }
+        }
+      }
+    },
+
+    // =========================================================================
+    // Power-up drops
+    // =========================================================================
+
+    /**
+     * Activate a slot from the power-drop pool and position it at the given
+     * coordinates.  Silently drops the spawn if the pool is exhausted.
+     *
+     * @param {number} x         - Horizontal centre of the spawning brick
+     * @param {number} y         - Bottom edge of the spawning brick
+     * @param {string} powerType - Key into the POWERUPS constant map
+     */
+    spawnPowerDrop(x, y, powerType) {
+      const drop = this.powerDrops.find(p => !p.active);
+      if (!drop) return;   // pool exhausted – drop is silently discarded
+
+      const pData   = POWERUPS[powerType];
+      drop.x        = x - this.powerupSize / 2;
+      drop.y        = y;
+      drop.rx       = Math.round(drop.x);
+      drop.ry       = Math.round(drop.y);
+      drop.type     = powerType;
+      drop.icon     = pData.icon;
+      drop.color    = pData.color;
+      drop.active   = true;
+    },
+
+    /** Move all active drops downward and check for paddle catch or floor exit. */
+    movePowerDrops() {
+      const paddleY = this.gameHeight - this.paddleMarginBottom - this.paddleHeight;
+
+      for (let i = 0; i < this.powerDrops.length; i++) {
+        const p = this.powerDrops[i];
+        if (!p.active) continue;
+
+        p.y  += p.dy;
+        p.rx  = Math.round(p.x);
+        p.ry  = Math.round(p.y);
+
+        const catchY = p.y + this.powerupSize >= paddleY &&
+                       p.y <= paddleY + this.paddleHeight;
+        const catchX = p.x + this.powerupSize >= this.paddleX &&
+                       p.x <= this.paddleX + this.paddleWidth;
+
+        if (catchY && catchX) {
+          p.active = false;
+          Haptics.tick();
+          this.applyPowerUp(p.type);
+        } else if (p.y > this.gameHeight) {
+          p.active = false;
+        }
+      }
+    },
+
+    // =========================================================================
+    // Power-up application
+    // =========================================================================
+
+    /**
+     * Apply the effect of a collected power-up token.
+     *
+     * Positive effects: fireball, multiball, big_ball, wide_paddle, sticky, shield
+     * Negative effects: chaos_ball, armor_all, narrow_paddle, mirror_input
+     *
+     * @param {string} type - Power-up identifier (see Constants.POWERUPS)
+     */
+    applyPowerUp(type) {
+      switch (type) {
+
+        // -- Fireball: balls destroy any brick type for a limited time --------
+        case 'fireball':
+          this.balls.forEach(b => {
+            if (b.active) { b.isFireball = true; b.color = COLORS.BALL_FIRE; }
+          });
+          this.activeModifiers.fireball = TIMERS.POWERUP_DURATION;
+          break;
+
+        // -- Multiball: clone the first active ball with an inverted X vector -
+        case 'multiball': {
+          const src = this.balls.find(b => b.active && !b.stuckTo)
+                   || this.balls.find(b => b.active);
+          if (!src) break;
+
+          const dst = this.balls.find(b => !b.active);
+          if (!dst) break;
+
+          dst.active     = true;
+          dst.x          = src.x;
+          dst.y          = src.y;
+          dst.rx         = Math.round(dst.x);
+          dst.ry         = Math.round(dst.y);
+          dst.isFireball = src.isFireball;
+          dst.color      = src.color;
+          dst.size       = src.size;
+          dst.stuckTo    = null;
+          dst.speed      = src.speed;
+
+          // Deviate slightly so the two balls diverge immediately
+          dst.dx = -src.dx + (Math.random() * 4 - 2);
+          dst.dy = src.dy === 0 ? -this.baseSpeedY : src.dy;
+
+          const mag = Math.sqrt(dst.dx * dst.dx + dst.dy * dst.dy);
+          if (mag > 0) {
+            dst.dx = (dst.dx / mag) * dst.speed;
+            dst.dy = (dst.dy / mag) * dst.speed;
+          }
+          break;
+        }
+
+        // -- Big ball: enlarge all active balls --------------------------------
+        case 'big_ball':
+          this.balls.forEach(b => { if (b.active) b.size = BALL.RADIUS_BIG; });
+          break;
+
+        // -- Wide paddle: increase paddle width by 60 % -----------------------
+        case 'wide_paddle':
+          this.paddleWidth = Math.floor(this.basePaddleWidth * 1.6);
+          // Prevent the paddle from sticking out past the right wall
+          if (this.paddleX + this.paddleWidth > this.gameWidth) {
+            this.targetPaddleX = this.gameWidth - this.paddleWidth;
+            this.paddleX       = this.targetPaddleX;
+          }
+          break;
+
+        // -- Sticky: balls that hit the paddle while the screen is touched
+        //            attach to it until the finger is lifted ---------------
+        case 'sticky':
+          this.activeModifiers.sticky = TIMERS.POWERUP_DURATION;
+          this.stickyActive           = true;
+          this.updatePaddleStyles();
+          break;
+
+        // -- Shield: absorb one bottom-miss (stacks up to 3) ------------------
+        case 'shield':
+          this.shieldHp = Math.min(this.shieldHp + 1, 3);
+          break;
+
+        // -- Chaos ball: randomise every bounce angle -------------------------
+        case 'chaos_ball':
+          this.activeModifiers.chaos = TIMERS.POWERUP_DURATION;
+          this.balls.forEach(b => { if (b.active) b.color = COLORS.BALL_CHAOS; });
+          break;
+
+        // -- Armor all: all bricks become temporarily unbreakable -------------
+        case 'armor_all':
+          this.activeModifiers.armor_all = TIMERS.POWERUP_DURATION;
+          this.armorAllActive            = true;
+          this.bricks.forEach(b => {
+            if (b.active) b.renderColor = COLORS.BRICK_UNBREAKABLE;
+          });
+          break;
+
+        // -- Narrow paddle: reduce paddle width by 40 % (negative effect) -----
+        case 'narrow_paddle': {
+          const newWidth     = Math.floor(this.basePaddleWidth * 0.6);
+          // Keep the paddle centred around its current midpoint
+          this.targetPaddleX += (this.paddleWidth - newWidth) / 2;
+          this.paddleWidth    = newWidth;
+          this.paddleX        = this.targetPaddleX;
+          break;
+        }
+
+        // -- Mirror input: invert touch direction (negative effect) -----------
+        // FIX #2: Was implemented with setTimeout, which continued counting
+        // during pause.  Now uses the same countdown system as all other
+        // timed modifiers so it pauses and resumes correctly.
+        case 'mirror_input':
+          this.activeModifiers.mirror_input = TIMERS.POWERUP_DURATION;
+          break;
+      }
+    },
+
+    // =========================================================================
+    // Modifier countdown (called once per physics step)
+    // =========================================================================
+
+    /**
+     * Decrement all active timed modifiers by one tick.
+     * When a modifier expires its visual side-effects are reversed.
+     */
+    updateModifiers() {
+      const dt = TICK_RATE;
+
+      // Fireball --------------------------------------------------------------
+      if (this.activeModifiers.fireball > 0) {
+        this.activeModifiers.fireball -= dt;
+        if (this.activeModifiers.fireball <= 0) {
+          this.balls.forEach(b => {
+            if (b.active) { b.isFireball = false; b.color = COLORS.BALL_NORMAL; }
+          });
+        }
+      }
+
+      // Chaos -----------------------------------------------------------------
+      if (this.activeModifiers.chaos > 0) {
+        this.activeModifiers.chaos -= dt;
+        if (this.activeModifiers.chaos <= 0) {
+          this.balls.forEach(b => {
+            if (b.active) {
+              b.color = b.isFireball ? COLORS.BALL_FIRE : COLORS.BALL_NORMAL;
+            }
+          });
+        }
+      }
+
+      // Armor all -------------------------------------------------------------
+      if (this.activeModifiers.armor_all > 0) {
+        this.activeModifiers.armor_all -= dt;
+        if (this.activeModifiers.armor_all <= 0) {
+          this.armorAllActive = false;
+          this.bricks.forEach(b => { if (b.active) b.renderColor = b.color; });
+        }
+      }
+
+      // Sticky ----------------------------------------------------------------
+      if (this.activeModifiers.sticky > 0) {
+        this.activeModifiers.sticky -= dt;
+        if (this.activeModifiers.sticky <= 0) {
+          this.stickyActive = false;
+          this.updatePaddleStyles();
+          this.handleTouchEnd();   // release any currently stuck balls
+        }
+      }
+
+      // Mirror input  (FIX #2) ------------------------------------------------
+      // Previously this was a boolean flipped by setTimeout, which kept
+      // counting during pause.  Now it follows the same tick-based pattern
+      // as every other modifier, so it pauses and resumes correctly.
+      if (this.activeModifiers.mirror_input > 0) {
+        this.activeModifiers.mirror_input -= dt;
+        // No visual side-effect to revert – just let it expire silently
+      }
+    }
+
+  };
+</script>

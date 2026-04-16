@@ -1,0 +1,209 @@
+<template>
+  <div class="page">
+    
+    <!-- ГЛАВНОЕ МЕНЮ -->
+    <div class="view-container" if="{{currentView === 'main'}}">
+      <text class="game-title">{{ $t('menu.title') }}</text>
+      <input type="button" class="btn btn-primary" value="{{ $t('menu.play') }}" onclick="startGame" />
+      <input type="button" class="btn" value="{{ $t('menu.howto') }}" onclick="setView('howto')" />
+      <input type="button" class="btn" value="{{ $t('menu.settings') }}" onclick="setView('settings')" />
+      <!-- Новая кнопка ТИТРЫ -->
+      <input type="button" class="btn" value="{{ $t('menu.credits') }}" onclick="setView('credits')" />
+      
+      <input type="button" class="btn btn-danger" value="{{ $t('menu.exit') }}" onclick="exitApp" />
+    </div>
+
+    <!-- ТИТРЫ -->
+    <div class="view-container" if="{{currentView === 'credits'}}">
+      <text class="view-title">{{ $t('credits.title') }}</text>
+      
+      <!-- Блок с текстом титров -->
+      <div class="credits-content">
+        <text class="credits-text">{{ $t('credits.code') }}</text>
+        <text class="credits-text">{{ $t('credits.ideas') }}</text>
+      </div>
+
+      <input type="button" class="btn btn-bottom" value="{{ $t('credits.back') }}" onclick="setView('main')" />
+    </div>
+
+    <!-- НАСТРОЙКИ -->
+    <div class="view-container" if="{{currentView === 'settings'}}">
+      <text class="view-title">{{ $t('settings.title') }}</text>
+      
+      <div class="setting-row">
+        <text class="setting-text">{{ $t('settings.vibration') }}</text>
+        <switch checked="{{vibrationEnabled}}" onchange="toggleVibration"></switch>
+      </div>
+
+      <div class="setting-row">
+        <text class="setting-text">{{ $t('settings.ecoMode') }}</text>
+        <switch checked="{{ecoModeEnabled}}" onchange="toggleEcoMode"></switch>
+      </div>
+
+      <input type="button" class="btn btn-bottom" value="{{ $t('settings.back') }}" onclick="setView('main')" />
+    </div>
+
+    <!-- ИНСТРУКЦИЯ -->
+    <div class="view-container" if="{{currentView === 'howto'}}">
+      <text class="view-title">{{ $t('howto.title') }}</text>
+      
+      <!-- Прокручиваемая область -->
+      <scroll class="scroll-view" scroll-y="true">
+        
+        <text class="desc-text">{{ $t('howto.controls') }}</text>
+        
+        <!-- ПЛИТКИ -->
+        <text class="section-title">{{ $t('howto.sec_bricks') }}</text>
+        
+        <div class="help-row"><div class="brick-sample" style="background-color: #FFD54F;"></div><text class="help-text">{{ $t('howto.brick_normal') }}</text></div>
+        <div class="help-row"><div class="brick-sample" style="background-color: #FF9800;"></div><text class="help-text">{{ $t('howto.brick_double') }}</text></div>
+        <div class="help-row"><div class="brick-sample" style="background-color: #E0E0E0;"></div><text class="help-text">{{ $t('howto.brick_unbreakable') }}</text></div>
+        
+        <div class="help-row">
+          <div class="brick-sample" style="background-color: #F44336;"></div>
+          <text class="help-text">{{ $t('howto.brick_explosive') }}</text>
+        </div>
+        <div class="help-row">
+          <div class="brick-sample" style="background-color: #D32F2F;"><text style="color:#fff; font-size:14px; font-weight:bold;">+</text></div>
+          <text class="help-text">{{ $t('howto.brick_cross') }}</text>
+        </div>
+        
+        <div class="help-row">
+          <div class="brick-sample" style="background-color: #FFD54F; border: 2px solid #fff; opacity: 0.6;"></div>
+          <text class="help-text">{{ $t('howto.spec_dotted') }}</text>
+        </div>
+
+        <div class="help-row"><div class="circle-sample" style="background-color: #9C27B0;"></div><text class="help-text">{{ $t('howto.spec_teleport') }}</text></div>
+        <div class="help-row"><div class="circle-sample" style="background-color: #FFFFFF;"><text style="font-size: 16px;">⊙</text></div><text class="help-text">{{ $t('howto.spec_blackhole') }}</text></div>
+
+        <!-- ХОРОШИЕ БОНУСЫ -->
+        <text class="section-title good-title">{{ $t('howto.sec_good') }}</text>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/fireball.png"></image><text class="help-text">{{ $t('howto.good_fire') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/multiball.png"></image><text class="help-text">{{ $t('howto.good_multi') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/big_ball.png"></image><text class="help-text">{{ $t('howto.good_big') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/wide_paddle.png"></image><text class="help-text">{{ $t('howto.good_wide') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/sticky.png"></image><text class="help-text">{{ $t('howto.good_sticky') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/shield.png"></image><text class="help-text">{{ $t('howto.good_shield') }}</text></div>
+
+        <!-- ПЛОХИЕ БОНУСЫ -->
+        <text class="section-title bad-title">{{ $t('howto.sec_bad') }}</text>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/chaos_ball.png"></image><text class="help-text">{{ $t('howto.bad_chaos') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/armor_all.png"></image><text class="help-text">{{ $t('howto.bad_armor') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/narrow_paddle.png"></image><text class="help-text">{{ $t('howto.bad_narrow') }}</text></div>
+        <div class="help-row"><image class="power-icon-sample" src="/common/icons/mirror_input.png"></image><text class="help-text">{{ $t('howto.bad_mirror') }}</text></div>
+
+        <!-- Отступ для скролла -->
+        <div style="height: 120px; width: 100%;"></div>
+      </scroll>
+
+      <input type="button" class="btn btn-bottom" value="{{ $t('howto.back') }}" onclick="setView('main')" />
+    </div>
+
+  </div>
+</template>
+
+<style>
+  .page { width: 100%; height: 100%; background-color: #0a0a1a; flex-direction: column; align-items: center; justify-content: center; }
+  .view-container { width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; position: absolute; left: 0; top: 0; }
+  
+  .game-title { font-size: 46px; color: #ffffff; font-weight: bold; margin-bottom: 50px; text-align: center; }
+  .view-title { font-size: 36px; color: #ffffff; font-weight: bold; margin-top: 50px; margin-bottom: 20px; }
+  
+  .btn { width: 260px; height: 60px; background-color: #333333; color: #ffffff; border-radius: 30px; font-size: 28px; margin-bottom: 15px; }
+  .btn-primary { background-color: #09ba07; box-shadow: 0px 4px 10px rgba(9, 186, 7, 0.4); }
+  .btn-danger { background-color: #f44336; margin-top: 20px; }
+  
+  /* Фиксируем кнопку "Назад" внизу экрана, чтобы она не уезжала при скролле */
+  .btn-bottom { position: absolute; bottom: 20px; background-color: #555555; }
+
+  .setting-row { width: 85%; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+  .setting-text { font-size: 26px; color: #ffffff; }
+
+  /* --- НОВЫЕ СТИЛИ ДЛЯ ТИТРОВ --- */
+  .credits-content { flex-direction: column; align-items: center; justify-content: center; margin-top: 30px; width: 85%; }
+  .credits-text { font-size: 24px; color: #e0e0e0; margin-bottom: 25px; text-align: center; lines: -1; line-height: 32px; }
+
+  /* Стили для скролла инструкции */
+  .scroll-view { width: 90%; height: 65%; flex-direction: column; align-items: flex-start; }
+  .desc-text { font-size: 22px; color: #cccccc; margin-bottom: 30px; line-height: 30px; lines: -1; }
+  
+  .section-title { font-size: 26px; color: #00bfc9; font-weight: bold; margin-top: 20px; margin-bottom: 15px; }
+  .good-title { color: #4CAF50; }
+  .bad-title { color: #F44336; }
+  
+  .help-row { width: 100%; flex-direction: row; align-items: flex-start; margin-bottom: 15px; }
+  
+  /* Иконки и миниатюры блоков */
+  .brick-sample { width: 40px; height: 18px; border-radius: 3px; margin-right: 15px; margin-top: 5px; justify-content: center; align-items: center; flex-shrink: 0; }
+  .circle-sample { width: 24px; height: 24px; border-radius: 12px; margin-right: 15px; margin-top: 2px; justify-content: center; align-items: center; flex-shrink: 0; }
+  .power-icon-sample { width: 26px; height: 26px; object-fit: contain; margin-right: 15px; margin-top: 2px; flex-shrink: 0; }
+  
+  /* lines: -1 критически важно для Vela OS, чтобы текст переносился */
+  .help-text { font-size: 20px; color: #ffffff; lines: -1; line-height: 28px; width: 330px; }
+</style>
+
+<script>
+  import router from '@system.router';
+  import app from '@system.app';
+  import storage from '@system.storage';
+
+  export default {
+    private: {
+      currentView: 'main',
+      vibrationEnabled: true,
+      ecoModeEnabled: false
+    },
+
+    onInit() {
+      storage.get({
+        key: 'pb_settings',
+        success: (data) => {
+          if (data) {
+            const settings = JSON.parse(data);
+            this.vibrationEnabled = settings.vibrationEnabled !== false;
+            this.ecoModeEnabled = settings.ecoModeEnabled === true;
+          }
+        }
+      });
+    },
+
+    setView(viewName) {
+      this.currentView = viewName;
+    },
+
+    toggleVibration(e) {
+      this.vibrationEnabled = e.checked;
+      this.saveSettings();
+    },
+
+    toggleEcoMode(e) {
+      this.ecoModeEnabled = e.checked;
+      this.saveSettings();
+    },
+
+    saveSettings() {
+      storage.set({
+        key: 'pb_settings',
+        value: JSON.stringify({
+          vibrationEnabled: this.vibrationEnabled,
+          ecoModeEnabled: this.ecoModeEnabled
+        })
+      });
+    },
+
+    startGame() {
+      // Передаем сохраненные настройки роутеру в виде строк (Vela router safe approach)
+      router.push({
+        uri: '/pages/Game',
+        params: {
+          configVibration: this.vibrationEnabled ? 'true' : 'false',
+          configEcoMode: this.ecoModeEnabled ? 'true' : 'false'
+        }
+      });
+    },
+
+    exitApp() {
+      app.terminate();
+    }
+  }
+</script>

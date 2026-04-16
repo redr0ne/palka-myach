@@ -1,0 +1,57 @@
+{
+    "menu": {
+      "title": "Paddle-Ball",
+      "play": "Play",
+      "howto": "How to Play",
+      "settings": "Settings",
+      "credits": "CREDITS",
+      "exit": "Exit"
+    },
+    "credits": {
+      "title": "CREDITS",
+      "code": "Vibecoded by: redrone",
+      "ideas": "Some ideas by: Isirus",
+      "back": "Back"
+    },
+    "settings": {
+      "title": "Settings",
+      "vibration": "Vibration",
+      "ecoMode": "Low Graphics",
+      "back": "Back"
+    },
+    "howto": {
+      "title": "How to Play",
+      "controls": "Swipe left or right to move both paddles simultaneously. Double tap to pause. Break all bricks and don't let the ball fall past the bottom paddle!",
+      "sec_bricks": "Bricks & Elements",
+      "brick_normal": "Normal: Breaks in 1 hit.",
+      "brick_double": "Double: Requires 2 hits.",
+      "brick_unbreakable": "Unbreakable: Blocks the ball.",
+      "brick_explosive": "Explosive: Destroys nearby bricks.",
+      "brick_cross": "Cross Bomb: Explodes in a + shape.",
+      "spec_dotted": "Dotted: Ball passes from below, breaks from above.",
+      "spec_teleport": "Teleport: Enters one, exits the other.",
+      "spec_blackhole": "Black Hole: Teleports ball to the paddle.",
+      "sec_good": "Good Bonuses",
+      "good_fire": "Fireball: Pierces all bricks.",
+      "good_multi": "Multiball: Spawns an extra ball.",
+      "good_big": "Big Ball: Increases ball size.",
+      "good_wide": "Wide Paddle: Expands paddles.",
+      "good_sticky": "Sticky: Catches the ball. Release to shoot.",
+      "good_shield": "Shield: Protects the bottom edge once.",
+      "sec_bad": "Bad Bonuses",
+      "bad_chaos": "Chaos: Bounces unpredictably.",
+      "bad_armor": "Armor: All bricks become unbreakable.",
+      "bad_narrow": "Narrow: Shrinks paddles.",
+      "bad_mirror": "Mirror: Reverses your swipes.",
+      "back": "Back"
+    },
+    "game": {
+      "state_ready": "Paddle-Ball", 
+      "state_paused": "Pause", 
+      "state_gameover": "Game Over!", 
+      "state_levelclear": "Victory!", 
+      "btn_start": "Start", 
+      "btn_restart": "Restart", 
+      "btn_menu": "Menu"
+    }
+  }
